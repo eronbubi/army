@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/soldiers-up%20to%201000-22d3ee?style=for-the-badge" alt="Up to 1000 soldiers">
   <img src="https://img.shields.io/badge/default%20model-Haiku%205.5-a78bfa?style=for-the-badge" alt="Default model Haiku 5.5">
   <img src="https://img.shields.io/badge/API%20key-not%20needed-10b981?style=for-the-badge" alt="No API key needed">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-f59e0b?style=for-the-badge" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -179,3 +180,7 @@ No. Each soldier sees only the mission and its own order. Coordination is the ge
 
 **Can I use stronger soldiers?**
 Yes: `--model sonnet` or `--model opus`. They cost more usage per soldier.
+
+## 📜 License
+
+[MIT](LICENSE) © 2026 eronbubi

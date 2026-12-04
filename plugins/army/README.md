@@ -39,6 +39,10 @@ Example:
 - `workflows/army.js`: the workflow script (soldiers, squads, sergeants, limits, write-mode file ownership check).
 - `bin/army-info.js`: prints the script path and the limits into the command.
 
+## License
+
+MIT, see [LICENSE](../../LICENSE).
+
 ## Install
 
 ```

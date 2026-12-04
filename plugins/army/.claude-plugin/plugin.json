@@ -6,5 +6,6 @@
   "author": {
     "name": "girgi"
   },
+  "license": "MIT",
   "keywords": ["agents", "parallel", "workflow", "haiku", "orchestration"]
 }
