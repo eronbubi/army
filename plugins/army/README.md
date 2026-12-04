@@ -28,16 +28,19 @@ Example:
 ## Limits
 
 - 1-1000 soldiers per `/army` call.
-- The workflow runtime allows at most 1000 agents per run, sergeants included, so one run takes at most 960 soldiers. Larger armies run in waves of at most 500, one workflow run per wave.
-- At most `min(16, CPU cores - 2)` agents run at the same time (14 on a 16-core PC); the rest queue.
-- Every soldier is a full agent and counts against the plan's usage limits. Measured on 2026-12-04: a test run of 6 Haiku soldiers and 2 sergeants used 652,345 subagent tokens in 14 seconds, about 80,000 tokens per agent, mostly system prompt and tool definitions. 1000 soldiers are therefore roughly 80 million tokens.
+- The workflow runtime allows at most 1000 agents per run and runs at most `min(16, CPU cores - 2)` of them at once (14 on a 16-core PC). `army-prep.js` therefore splits the army into battalions of about 120 soldiers, one workflow run each, all launched at once: 960 soldiers run as 8 battalions, about 112 at the same time.
+- Many parallel agents can hit API rate limits; the runtime retries, which slows a run down.
+- Every soldier is a full agent and counts against the plan's usage limits. Measured on 2026-12-04: the default workflow agent starts with 74,747 tokens of system prompt and tools; the lean `army:soldier` agent type (proxy test with an agent that has the same four tools) starts with 13,502. Real orders add the tokens they read and write.
+- Speed, measured on 2026-12-04: 2 battalions of 28 trivial orders ran fully in parallel and finished in 5.2 s and 5.9 s (56 soldiers). Each workflow run caps itself at about 14 agents at once, but separate runs do not share that cap.
 - Soldiers make mistakes: in the same test one of 6 soldiers reported 52 lines for a 73-line file (it counted non-empty lines). The general must spot-check results that matter.
 
 ## Files
 
 - `commands/army.md`: the general's instructions.
 - `workflows/army.js`: the workflow script (soldiers, squads, sergeants, limits, write-mode file ownership check).
-- `bin/army-info.js`: prints the script path and the limits into the command.
+- `bin/army-info.js`: prints the paths and the limits into the command.
+- `bin/army-prep.js`: builds all orders from a short spec (template + glob / lines / items / count) and writes one workflow script per battalion with the orders embedded.
+- `agents/soldier.md`, `agents/soldier-writer.md`, `agents/sergeant.md`: lean agent types with few tools, so soldiers start fast.
 
 ## License
 

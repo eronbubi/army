@@ -32,7 +32,7 @@ Scout first with your own tools when the mission depends on the project (list th
 
 - Every order is self-contained: a soldier sees only the mission and its own order, nothing of this chat. Name files, paths, ids and the expected output in the order.
 - Orders do not overlap, and together they cover the mission. If the mission honestly splits into fewer than N useful pieces, use fewer soldiers and tell the user why; never invent busywork to reach N.
-- For many similar orders, use `template` + `items` (or `template` + `count`) instead of writing every order out. `{item}` and `{i}` are replaced per soldier.
+- Speed matters: never type many orders out by hand. Write a short spec and let `army-prep.js` build the orders (see step 4). Use a `template` with `{item}` / `{i}` plus `glob`, `lines`, `items` or `count`. Scout only as much as you need to write a good template.
 - `--write`: every order lists the files it owns in `files`, and no file belongs to two orders. The script refuses the run otherwise. Without `--write` no order may ask for changes.
 
 ## 3. Confirm, depending on N
@@ -42,28 +42,37 @@ Scout first with your own tools when the mission depends on the project (list th
 - N 200 or more: as above, but the user must reply with the number, for example "go 500". Anything else does not launch.
 - Never use the AskUserQuestion tool; ask in plain chat.
 
-Cost note (say it plainly, with these numbers): every soldier is a full agent with tools. In the measured test run one small Haiku agent used about 80,000 tokens (mostly its system prompt and tool definitions), so N soldiers use roughly N x 80,000 tokens plus the sergeants; for example 1000 soldiers are about 80 million tokens. It counts against the user's plan usage limits. At most about 14 agents run at the same time on this PC, so large armies run in waves over many minutes.
+Cost note (say it plainly, with these numbers): every soldier is a full agent. A lean soldier starts with about 13,500 tokens of system prompt and tools (measured), plus whatever its order reads and writes; real orders with file reads cost more. N soldiers therefore use at least N x 13,500 tokens, for example at least 13 million for 960 soldiers. It counts against the user's plan usage limits. Each battalion runs up to about 14 soldiers at once, and all battalions run in parallel, so 960 soldiers in 8 battalions run about 112 at once.
 
-## 4. Launch
+## 4. Launch (fast path)
 
-Call the Workflow tool with `scriptPath` set to the workflow script path printed above, and `args`:
+1. Write the spec with the Write tool to the spec file path printed above (overwrite it):
 
 ```json
 {
   "mission": "the mission, rewritten so a soldier with no context understands it",
-  "orders": [{ "id": 1, "order": "...", "files": [] }],
+  "template": "order text with {item} (the file, line or value) and {i} (the soldier number)",
+  "glob": "src/**/*.ts",
+  "root": "absolute project path for the glob",
   "model": "haiku",
   "effort": "low",
   "write": false,
   "squadSize": 25,
   "words": 150,
-  "wave": 1
+  "battalionSize": 120
 }
 ```
 
-Use either `orders`, or `template` with `items`, or `template` with `count`. Pass `args` as a JSON object, not as a string. Use effort `medium` only when the orders need real reasoning.
+   Instead of `glob` use `items` (a short list), `lines` (a file with one item per line, for example made with a Bash command) or `count` (1..N). Add `"limit": N` to cap the number of soldiers. Only when every order is genuinely different, give `"orders": [{ "order": "...", "files": [] }]` instead of a template. With `--write` and `glob`, each soldier owns exactly its own file.
+2. Run `node "<army-prep.js path printed above>" "<spec file>"`. It builds all orders in well under a second, checks them, splits them into battalions of about 120 soldiers and prints one script path per battalion plus sample orders.
+3. Launch **every battalion in the same message**: one Workflow tool call per battalion with only `scriptPath` set (no `args`; the orders are inside the script). Separate Workflow runs work in parallel, so 8 battalions run about 8 times as many soldiers at once as one run.
+4. Each battalion reports back on its own when it is done. Wait for all of them, then report.
 
-More than 960 soldiers: split into waves of at most 500 and run one Workflow call per wave, one after another; read each wave's result before you launch the next. You may also change later waves based on what earlier waves found: that is you commanding the army.
+Soldiers run as the lean plugin agent `army:soldier` (`army:soldier-writer` in write mode): only Read, Grep, Glob, Bash (+ Edit, Write), which starts much faster than the default agent. If the agent type is missing, the script falls back to the default agent and logs it.
+
+Use effort `medium` only when the orders need real reasoning; `low` is faster.
+
+You may change later waves based on what earlier waves found: that is you commanding the army. Use `"wave": 2` and a new spec for that.
 
 ## 5. Report
 

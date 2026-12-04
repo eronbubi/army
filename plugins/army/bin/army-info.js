@@ -3,14 +3,21 @@
 // The mission text is not passed through the shell, so quotes in it cannot break anything.
 'use strict';
 
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const script = path.join(__dirname, '..', 'workflows', 'army.js').replace(/\\/g, '/');
+const prep = path.join(__dirname, 'army-prep.js').replace(/\\/g, '/');
+const specDir = path.join(os.tmpdir(), 'claude-army');
+fs.mkdirSync(specDir, { recursive: true });
+const spec = path.join(specDir, 'spec.json').replace(/\\/g, '/');
 
 console.log([
-  `workflow script: ${script}`,
-  'limits: 1-1000 soldiers per /army call; at most 960 per workflow run (the runtime allows 1000 agents per run, sergeants included)',
-  'waves: above 960 soldiers, split into waves of at most 500, one workflow run per wave',
+  `army-prep.js: ${prep}`,
+  `spec file: ${spec}`,
+  `workflow script (template, only for manual runs): ${script}`,
+  'limits: 1-1000 soldiers per /army call; army-prep splits them into battalions of about 120, one parallel workflow run each',
   'confirmation: below 50 none; 50-199 normal; 200 and more strict',
-  'defaults: 10 soldiers, model haiku, effort low, read-only, squad size 25, 150 words per result',
+  'defaults: 10 soldiers, model haiku, effort low, read-only, squad size 25, 150 words per result, battalion size 120',
 ].join('\n'));

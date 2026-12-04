@@ -48,12 +48,14 @@
 | | |
 |---|---|
 | 🎖️ **The general stays in command** | The main model plans, writes self-contained orders, judges every report and decides on the next wave. |
-| ⚡ **Massively parallel** | Up to 1000 soldiers per call, run through the Claude Code workflow runtime. |
+| ⚡ **Massively parallel** | Up to 1000 soldiers per call, split into battalions that run as parallel workflow runs: 960 soldiers run about 112 at a time. |
+| 🏎️ **Instant deployment** | The general writes a short spec; `army-prep.js` builds all orders in under a second, so nobody types 960 orders. |
+| 🪶 **Lean soldiers** | Soldiers are a plugin agent type with only Read, Grep, Glob and Bash, so they start with 13.5k instead of 75k tokens. |
 | 🪖 **Sergeants per squad** | Every 25 soldiers get a sergeant that condenses their reports, so 1000 answers never flood the general's context. |
 | 📋 **Structured reports** | Each soldier returns `status`, `result`, `issues` and `files_changed` as validated JSON. |
 | 🔒 **Read-only by default** | Writing needs `--write`, and then every file belongs to exactly one soldier, enforced by the script. |
 | 🛑 **Confirmation gates** | Big armies need your yes in chat; 200 and more need you to type the number. |
-| 🌊 **Waves** | Armies above 960 run in waves, and later waves can be re-planned from what earlier waves found. |
+| 🌊 **Waves** | Later waves can be re-planned from what earlier waves found. |
 | 🔑 **No API key** | Runs on your Claude Code plan through its built-in workflow runtime. |
 
 ## 🚀 Quick start
@@ -78,10 +80,13 @@ flowchart TD
     P --> C{N ≥ 50?}
     C -->|yes| Q[Ask you in chat]
     C -->|no| W
-    Q -->|go| W[Workflow run]
-    W --> S1[Squad 1<br/>25 Haiku soldiers]
-    W --> S2[Squad 2<br/>25 Haiku soldiers]
-    W --> S3[Squad …<br/>25 Haiku soldiers]
+    Q -->|go| PR[army-prep.js<br/>builds all orders in &lt;1 s]
+    PR --> B1[Battalion 1<br/>workflow run]
+    PR --> B2[Battalion 2<br/>workflow run]
+    PR --> B3[Battalion …<br/>workflow run]
+    B1 --> S1[Squads of<br/>25 Haiku soldiers]
+    B2 --> S2[Squads of<br/>25 Haiku soldiers]
+    B3 --> S3[Squads of<br/>25 Haiku soldiers]
     S1 --> R1[Sergeant 1]
     S2 --> R2[Sergeant 2]
     S3 --> R3[Sergeant …]
@@ -92,13 +97,14 @@ flowchart TD
     classDef general fill:#1e1b4b,stroke:#a78bfa,color:#e9d5ff
     classDef soldier fill:#0b2530,stroke:#22d3ee,color:#e0f2fe
     class G,G2 general
+    class PR,B1,B2,B3 soldier
     class S1,S2,S3,R1,R2,R3 soldier
 ```
 
 1. **Parse.** The general reads `N`, the flags and the mission.
-2. **Scout and plan.** It looks at the project and writes exactly N orders that do not overlap and need no chat context. If the mission only splits into fewer useful pieces, it uses fewer soldiers and tells you why.
+2. **Scout and plan.** It looks at the project and writes a short spec: the mission and one order template with `{item}`, plus a glob, a list or a count. If the mission only splits into fewer useful pieces, it uses fewer soldiers and tells you why.
 3. **Confirm.** Depending on N, it launches right away or asks you first.
-4. **Deploy.** One workflow agent per order; at most about 14 run at once on a 16-core PC, the rest queue.
+4. **Deploy.** `army-prep.js` builds every order in under a second and splits them into battalions of about 120. The general launches all battalions in one message; each is its own workflow run, so they run side by side.
 5. **Condense.** One sergeant per squad merges its soldiers' reports and keeps their ids.
 6. **Judge and report.** The general spot-checks what matters, reports done / partial / failed / missing, and proposes a next wave if needed.
 
@@ -143,14 +149,15 @@ flowchart TD
 | | |
 |---|---|
 | Soldiers per `/army` call | 1-1000 |
-| Agents per workflow run | 1000, sergeants included, so at most 960 soldiers per run |
-| Larger armies | waves of at most 500, one workflow run each |
-| Running at the same time | `min(16, CPU cores - 2)`, the rest queue |
+| Battalion | about 120 soldiers, one workflow run |
+| Running at the same time | `min(16, CPU cores - 2)` per battalion, all battalions in parallel: about 112 for 960 soldiers on a 16-core PC |
+| Measured speed | 56 trivial soldiers in 2 battalions: done in 5.9 s |
 
 > [!WARNING]
 > Every soldier is a full agent with tools and counts against your Claude plan's usage limits.
-> In a measured test run, 6 Haiku soldiers and 2 sergeants used **652,345 tokens** in 14 seconds, about **80,000 tokens per agent**, mostly system prompt and tool definitions.
-> **1000 soldiers are therefore roughly 80 million tokens.** Start small.
+> A lean soldier starts with about **13,500 tokens** of system prompt and tools (measured), before its order reads anything.
+> **960 soldiers are therefore at least 13 million tokens**, and real orders that read files cost more. Start small.
+> Many agents at once can also hit API rate limits; the runtime retries, which slows the run down.
 
 > [!NOTE]
 > Soldiers make mistakes. In the same test, one of 6 soldiers reported 52 lines for a 73-line file because it counted only non-empty lines. That is why the general spot-checks.
@@ -162,8 +169,11 @@ flowchart TD
 plugins/army/
 ├── .claude-plugin/plugin.json    plugin manifest
 ├── commands/army.md              the general's instructions for /army
+├── agents/                       lean soldier, soldier-writer and sergeant agent types
 ├── workflows/army.js             workflow script: soldiers, squads, sergeants, limits
-└── bin/army-info.js              prints the script path and limits into the command
+└── bin/
+    ├── army-prep.js              builds all orders from a spec, one script per battalion
+    └── army-info.js              prints paths and limits into the command
 assets/banner.svg                 the banner above
 ```
 
@@ -173,7 +183,7 @@ assets/banner.svg                 the banner above
 No. It runs through Claude Code's built-in workflow runtime on your plan.
 
 **Why not all 1000 at exactly the same time?**
-Claude Code caps how many workflow agents run at once. All 1000 still run; they queue and the army finishes in waves.
+Each workflow run caps itself at about 14 agents at once. That is why the army is split into battalions that run side by side: 960 soldiers run about 112 at a time.
 
 **Can soldiers talk to each other?**
 No. Each soldier sees only the mission and its own order. Coordination is the general's job, between waves.

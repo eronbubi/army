@@ -8,6 +8,8 @@ export const meta = {
   ],
 }
 
+// @@EMBED@@
+
 // ---------------------------------------------------------------------------
 // args (passed by the general through the Workflow tool):
 // {
@@ -22,12 +24,16 @@ export const meta = {
 //   squadSize: number                     soldiers per sergeant, default 25
 //   words:     number                     max words in each soldier's result, default 150
 //   wave:      number                     wave number, only used in labels
+//   battalion: number                     battalion number when several runs work in parallel
+//   agentType: string | null              soldier agent type, default army:soldier (army:soldier-writer in write mode)
 // }
+// army-prep.js can also embed these args in a copy of this script (EMBEDDED_ARGS), so the
+// general never has to type hundreds of orders into a tool call.
 // ---------------------------------------------------------------------------
 
 const MAX_SOLDIERS = 960 // the workflow runtime allows at most 1000 agents per run, sergeants included
 
-const a = args || {}
+const a = (typeof EMBEDDED_ARGS !== 'undefined' && EMBEDDED_ARGS) || args || {}
 const mission = String(a.mission || '').trim()
 const model = a.model || 'haiku'
 const effort = a.effort || 'low'
@@ -35,6 +41,10 @@ const write = a.write === true
 const squadSize = Math.max(5, Math.min(100, Number(a.squadSize) || 25))
 const words = Math.max(20, Math.min(1000, Number(a.words) || 150))
 const wave = Number(a.wave) || 1
+const battalion = Number(a.battalion) || 0
+const tag = battalion ? `w${wave}b${battalion}` : `w${wave}`
+let soldierType = a.agentType === null || a.agentType === '' ? null : a.agentType || (write ? 'army:soldier-writer' : 'army:soldier')
+let sergeantType = soldierType ? a.sergeantType || 'army:sergeant' : null
 
 if (!mission) throw new Error('army: args.mission is required')
 
@@ -149,36 +159,53 @@ if (totalAgents > 1000) {
   throw new Error(`army: ${N} soldiers with squad size ${squadSize} need ${totalAgents} agents; one run allows 1000. Use a larger squad size or smaller waves.`)
 }
 
-log(`Wave ${wave}: ${N} soldiers (${model}, effort ${effort}, ${write ? 'write' : 'read-only'}), ${squads.length} squad(s)`)
+log(`${battalion ? `Battalion ${battalion}, w` : 'W'}ave ${wave}: ${N} soldiers (${model}, effort ${effort}, ${write ? 'write' : 'read-only'}), ${squads.length} squad(s)`)
+
+// Lean plugin agents (few tools, short system prompt) start much faster than the default
+// workflow agent. If the plugin agents are not registered (for example before a restart),
+// fall back to the default agent once and keep going.
+async function spawn(prompt, opts, kind) {
+  const type = kind === 'sergeant' ? sergeantType : soldierType
+  if (!type) return agent(prompt, opts)
+  try {
+    return await agent(prompt, { ...opts, agentType: type })
+  } catch (e) {
+    if (!/agent ?type|not found|unknown|no such/i.test(String(e && e.message))) throw e
+    if (soldierType || sergeantType) log(`Agent type ${type} not available (${e.message}); using the default workflow agent`)
+    soldierType = null
+    sergeantType = null
+    return agent(prompt, opts)
+  }
+}
 
 const runSoldier = o =>
-  agent(soldierPrompt(o), {
-    label: `w${wave} soldier #${o.id}`,
+  spawn(soldierPrompt(o), {
+    label: `${tag} soldier #${o.id}`,
     phase: 'Soldiers',
     model,
     effort,
     schema: REPORT,
-  })
+  }, 'soldier')
 
 if (squads.length === 1) {
   const reports = await parallel(orders.map(o => () => runSoldier(o)))
   const out = orders.map((o, i) => ({ id: o.id, order: o.order, ...(reports[i] || { status: 'missing', result: '', issues: ['soldier returned nothing'], files_changed: [] }) }))
   const stats = countStats(out)
   log(`Wave ${wave} done: ${stats.done} done, ${stats.partial} partial, ${stats.failed} failed, ${stats.missing} missing`)
-  return { mode: 'direct', wave, stats, reports: out }
+  return { mode: 'direct', wave, battalion, stats, reports: out }
 }
 
 const squadResults = await pipeline(
   squads,
   squad => parallel(squad.map(o => () => runSoldier(o))).then(rs => squad.map((o, i) => ({ o, r: rs[i] }))),
   (items, squad, idx) =>
-    agent(sergeantPrompt(idx + 1, squads.length, items), {
-      label: `w${wave} sergeant ${idx + 1}`,
+    spawn(sergeantPrompt(idx + 1, squads.length, items), {
+      label: `${tag} sergeant ${idx + 1}`,
       phase: 'Sergeants',
       model,
       effort,
       schema: SQUAD_REPORT,
-    }).then(rep => ({
+    }, 'sergeant').then(rep => ({
       squad: idx + 1,
       ids: `${squad[0].id}-${squad[squad.length - 1].id}`,
       stats: countStats(items.map(({ r }) => r || { status: 'missing' })),
@@ -196,7 +223,7 @@ if (lostSquads) log(`${lostSquads} squad(s) returned nothing; their soldiers cou
 stats.missing += squads.reduce((n, sq, i) => n + (squadResults[i] ? 0 : sq.length), 0)
 log(`Wave ${wave} done: ${stats.done} done, ${stats.partial} partial, ${stats.failed} failed, ${stats.missing} missing`)
 
-return { mode: 'squads', wave, soldiers: N, stats, squads: done }
+return { mode: 'squads', wave, battalion, soldiers: N, stats, squads: done }
 
 function shortOrder(text) {
   return text.length > 300 ? `${text.slice(0, 300)} [order shortened for the sergeant]` : text
