@@ -1,0 +1,10 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "army",
+  "version": "1.0.1",
+  "description": "Command an army of parallel Haiku agents from the main model: /army <N> <mission> splits the mission into N orders, runs them as a workflow with squad sergeants, and reports back.",
+  "author": {
+    "name": "girgi"
+  },
+  "keywords": ["agents", "parallel", "workflow", "haiku", "orchestration"]
+}

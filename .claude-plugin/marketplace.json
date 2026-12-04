@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "army-local",
+  "description": "Local marketplace hosting the army plugin",
+  "owner": {
+    "name": "girgi"
+  },
+  "plugins": [
+    {
+      "name": "army",
+      "description": "Command an army of parallel Haiku agents from the main model: /army <N> <mission> splits the mission into N orders, runs them as a workflow with squad sergeants, and reports back.",
+      "category": "productivity",
+      "author": {
+        "name": "girgi"
+      },
+      "source": "./plugins/army"
+    }
+  ]
+}
