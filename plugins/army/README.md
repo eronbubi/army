@@ -42,6 +42,6 @@ Example:
 ## Install
 
 ```
-claude plugin marketplace add "C:\Users\girgi\Desktop\ClaudeCodePluginsCoding\army-marketplace"
+claude plugin marketplace add "<path-to>/army-marketplace"
 claude plugin install army@army-local --scope user
 ```
